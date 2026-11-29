@@ -157,6 +157,77 @@ person.SetAge(36)
 
 Go automatically takes the address of an addressable value when calling a pointer-receiver method, so `person.SetAge(36)` is shorthand for `(&person).SetAge(36)`. A nil pointer receiver is also possible, but the method must check for nil before dereferencing it.
 
+### Struct embedding
+
+Embedding a struct type in another struct reuses its fields and methods. The embedded type's fields can be accessed through the outer value when there is no naming conflict. Initialize the embedded field by its type name in a composite literal:
+
+```go
+type ContactInfo struct {
+	Email string
+}
+
+type Employee struct {
+	Position string
+	Person
+	ContactInfo
+}
+
+employee := Employee{
+	Position: "Engineer",
+	Person: Person{FirstName: "Soe", LastName: "Moe", Age: 30},
+	ContactInfo: ContactInfo{Email: "soe@example.com"},
+}
+
+fmt.Println(employee.FirstName) // promoted from Person
+fmt.Println(employee.Email)     // promoted from ContactInfo
+```
+
+Embedding promotes access; it does not create inheritance or a subtype relationship. The embedded values are still available as `employee.Person` and `employee.ContactInfo`.
+
+### Constructor and helper functions
+
+Go has no special constructor syntax. A regular function is often used to create and initialize a struct. By convention, constructor-like functions are commonly named `NewType`; they can apply defaults, validate inputs, and return either a value or a pointer:
+
+```go
+type Person struct {
+	Name string
+	Age  int
+}
+
+func NewPerson(name string, age int) *Person {
+	if age < 0 {
+		age = 0
+	}
+	return &Person{Name: name, Age: age}
+}
+
+person := NewPerson("John Doe", 25)
+```
+
+`NewPerson` is an ordinary function, not a language keyword. A helper function can also prepare or validate data without being a constructor.
+
+### Struct tags
+
+Struct tags are string metadata written after a field's type. Packages such as `encoding/json` interpret tags to customize encoding and decoding. In JSON tags, a name changes the JSON key, `omitempty` skips a zero-valued field, and `-` excludes a field:
+
+```go
+type Student struct {
+	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
+	Age       int    `json:"age,omitempty"`
+	Password  string `json:"-"`
+}
+
+student := Student{FirstName: "Shwe", LastName: "Htet"}
+jsonData, err := json.Marshal(student)
+if err != nil {
+	// handle the encoding error
+}
+fmt.Println(string(jsonData)) // {"first_name":"Shwe","last_name":"Htet"}
+```
+
+Tags do not change a field's Go name or type. JSON encoding uses exported fields, so fields with lowercase names are not included by `encoding/json`.
+
 ## Functions
 
 ### Basic function
