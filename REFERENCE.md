@@ -228,6 +228,86 @@ fmt.Println(string(jsonData)) // {"first_name":"Shwe","last_name":"Htet"}
 
 Tags do not change a field's Go name or type. JSON encoding uses exported fields, so fields with lowercase names are not included by `encoding/json`.
 
+## Pointers
+
+A pointer stores the memory address of a value. Its type is written `*T`, meaning “pointer to `T`.” The address-of operator `&` gets a variable's address, and the dereference operator `*` accesses or updates the value at that address:
+
+```go
+name := "Go Language"
+pointer := &name // & gets name's address; pointer has type *string
+
+fmt.Println(pointer)  // the address
+fmt.Println(*pointer) // the value at that address
+
+*pointer = "Go"
+fmt.Println(name) // Go
+```
+
+### Change a value with and without a pointer
+
+Go passes function arguments by value. Passing a regular value gives the function a copy, so changing its parameter does not change the caller's variable. Passing a pointer also copies the pointer, but the copy still points to the same value, so dereferencing it can update the caller's variable:
+
+```go
+func changeValue(value int) {
+	value = 100 // changes only the local copy
+}
+
+func changeValueByPointer(pointer *int) {
+	*pointer = 100 // updates the value at the caller's address
+}
+
+x := 10
+changeValue(x)
+fmt.Println(x) // 10
+
+y := 10
+changeValueByPointer(&y)
+fmt.Println(y) // 100
+```
+
+### Create a pointer with `new`
+
+The built-in `new(T)` allocates zero-initialized storage for a value of type `T` and returns a pointer (`*T`) to it. You can assign through that pointer with `*`:
+
+```go
+pointer := new(int) // *int pointing to an int with its zero value, 0
+fmt.Println(*pointer)
+
+*pointer = 100
+fmt.Println(*pointer)
+```
+
+### `new` versus `make`
+
+`new` and `make` both relate to allocation, but they are used differently. `new(T)` works with any type and returns `*T` pointing to a zero value. `make` is only for slices, maps, and channels; it initializes their internal data structures and returns the value itself, not a pointer:
+
+```go
+integerPointer := new(int)       // *int
+numberSlice := make([]int, 3)    // []int, length 3
+counts := make(map[string]int)   // map[string]int, ready for assignments
+messages := make(chan string, 1) // chan string, buffer size 1
+```
+
+For example, `new([]int)` returns a pointer to a nil slice; it does not create a ready-to-use slice backing array. Use `make([]int, length)` when you need an initialized slice.
+
+### Nil pointer dereference
+
+A pointer's zero value is `nil`, meaning it does not point to a value. Dereferencing a nil pointer (`*p`) causes a runtime panic. Check that the pointer is not nil before reading or writing through it:
+
+```go
+func printPointer(p *string) {
+	if p != nil {
+		fmt.Println("Value:", *p)
+	} else {
+		fmt.Println("Pointer is nil; cannot dereference it")
+	}
+}
+
+name := "Go Language"
+printPointer(&name) // safe: p points to name
+printPointer(nil)   // safe: function checks before dereferencing
+```
+
 ## Functions
 
 ### Basic function
