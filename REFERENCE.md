@@ -308,6 +308,41 @@ printPointer(&name) // safe: p points to name
 printPointer(nil)   // safe: function checks before dereferencing
 ```
 
+## Interfaces
+
+An interface defines a set of methods a value must provide. A type satisfies an interface implicitly by implementing its methods; Go has no `implements` keyword. This lets a function work with different concrete types through one shared behavior:
+
+```go
+type Shape interface {
+	Area() float64
+}
+
+type Rectangle struct {
+	Width, Height float64
+}
+
+func (r Rectangle) Area() float64 {
+	return r.Width * r.Height
+}
+
+type Circle struct {
+	Radius float64
+}
+
+func (c Circle) Area() float64 {
+	return math.Pi * c.Radius * c.Radius
+}
+
+func printArea(shape Shape) {
+	fmt.Println("Area:", shape.Area())
+}
+
+printArea(Rectangle{Width: 10, Height: 5})
+printArea(Circle{Radius: 7})
+```
+
+Because both `Rectangle` and `Circle` have an `Area() float64` method, both satisfy `Shape`. A value receiver method is available to both values and pointers to that type; pointer receiver methods require the pointer to implement the interface. The empty interface `any` (alias for `interface{}`) has no methods and can hold a value of any type.
+
 ## Functions
 
 ### Basic function
