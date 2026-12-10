@@ -341,7 +341,75 @@ printArea(Rectangle{Width: 10, Height: 5})
 printArea(Circle{Radius: 7})
 ```
 
-Because both `Rectangle` and `Circle` have an `Area() float64` method, both satisfy `Shape`. A value receiver method is available to both values and pointers to that type; pointer receiver methods require the pointer to implement the interface. The empty interface `any` (alias for `interface{}`) has no methods and can hold a value of any type.
+Because both `Rectangle` and `Circle` have an `Area() float64` method, both satisfy `Shape`. A value receiver method is available to both values and pointers to that type; pointer receiver methods require the pointer to implement the interface.
+
+### Empty interface
+
+The empty interface, written `interface{}` or as the alias `any`, has no methods. Since every Go type has all zero methods, any value can be stored in it. Use it when a value's type is not known in advance, then use a type assertion or type switch to inspect the concrete value:
+
+```go
+func describe(value any) {
+	// The comma-ok form avoids a panic if value is not a string.
+	text, ok := value.(string)
+	if ok {
+		fmt.Println("String length:", len(text))
+	}
+
+	switch v := value.(type) {
+	case int:
+		fmt.Println("Integer:", v)
+	case string:
+		fmt.Println("String:", v)
+	default:
+		fmt.Printf("Other type: %T\n", v)
+	}
+}
+
+describe(42)
+describe("Hello")
+describe(false)
+```
+
+When the accepted types and operations are known, a small interface with the needed methods is usually more descriptive than `any`.
+
+### Strategy pattern with interfaces
+
+The Strategy pattern puts interchangeable behaviors behind a shared interface. A context stores that interface and delegates work to it, so callers can swap implementations without changing the context's code:
+
+```go
+type PaymentStrategy interface {
+	Pay(amount float64)
+}
+
+type KBZPay struct{}
+
+func (KBZPay) Pay(amount float64) {
+	fmt.Printf("Paid %.2f using KBZPay\n", amount)
+}
+
+type WaveMoney struct{}
+
+func (WaveMoney) Pay(amount float64) {
+	fmt.Printf("Paid %.2f using WaveMoney\n", amount)
+}
+
+type ShoppingCart struct {
+	amount  float64
+	payment PaymentStrategy
+}
+
+func (cart *ShoppingCart) Checkout() {
+	cart.payment.Pay(cart.amount)
+}
+
+cart := ShoppingCart{amount: 1000, payment: KBZPay{}}
+cart.Checkout()
+
+cart.payment = WaveMoney{} // swap the strategy
+cart.Checkout()
+```
+
+Each payment type satisfies `PaymentStrategy` by implementing `Pay(float64)`. The cart depends on that interface rather than on a particular payment provider, which makes the behavior replaceable at runtime.
 
 ## Functions
 
