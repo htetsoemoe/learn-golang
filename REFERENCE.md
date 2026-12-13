@@ -411,6 +411,49 @@ cart.Checkout()
 
 Each payment type satisfies `PaymentStrategy` by implementing `Pay(float64)`. The cart depends on that interface rather than on a particular payment provider, which makes the behavior replaceable at runtime.
 
+## Modules and packages
+
+A package groups related Go source files in one directory. A module is a versioned collection of packages, rooted at the directory containing `go.mod`. The `module` directive names the module and forms the prefix of its package import paths. For example, the `13.packages/myproject/go.mod` file declares:
+
+```go
+module myproject
+```
+
+The `calculator` subdirectory declares `package calculator`, so code in the module imports it as `myproject/calculator`:
+
+```go
+import "myproject/calculator"
+
+total := calculator.Add(10, 30)
+```
+
+To create a module, run `go mod init` from the intended module root. Run module commands such as `go mod tidy`, `go run .`, and `go build ./...` from that module directory. `go.mod` records the module path and dependency requirements; `go.sum` records checksums for downloaded dependencies when needed.
+
+```sh
+cd 13.packages/myproject
+go mod init myproject # only when creating a new module
+go mod tidy
+go run .
+```
+
+Each directory is one package, and all non-test `.go` files directly in that directory must use the same package name. Import paths are based on the module path plus subdirectory, while the package name in source determines the identifier used after import (for example, `calculator.Add`).
+
+### The `init` function
+
+An `init` function is a special function that Go runs automatically to initialize a package. It takes no parameters and returns no values. A package can have multiple `init` functions; they run after that package's package-level variables are initialized and before the importing package is initialized. The program's `main` function runs after initialization is complete.
+
+```go
+package settings
+
+var defaultPort int
+
+func init() {
+	defaultPort = 8080
+}
+```
+
+An `init` function cannot be called directly. Use it for package setup that must happen before use, and prefer explicit constructors or setup functions when initialization needs arguments or can fail.
+
 ## Functions
 
 ### Basic function
