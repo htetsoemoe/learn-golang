@@ -454,6 +454,69 @@ func init() {
 
 An `init` function cannot be called directly. Use it for package setup that must happen before use, and prefer explicit constructors or setup functions when initialization needs arguments or can fail.
 
+## Generics
+
+Generics let functions and types work with multiple concrete types while keeping compile-time type checking. A type parameter is declared in square brackets. Its constraint states which types can be used; `any` permits any type, and built-in constraints such as `comparable` require support for `==` and `!=`:
+
+```go
+func PrintSlice[T any](items []T) {
+	for _, item := range items {
+		fmt.Println(item)
+	}
+}
+
+PrintSlice([]int{2, 4, 6})       // T is inferred as int
+PrintSlice[string]([]string{"Go"}) // T can also be written explicitly
+```
+
+You can define your own constraint interface to restrict a type parameter to types with particular underlying types. The `~` operator includes defined types whose underlying type matches:
+
+```go
+type Number interface {
+	~int | ~float64
+}
+
+func Sum[T Number](values []T) T {
+	var total T
+	for _, value := range values {
+		total += value
+	}
+	return total
+}
+
+answer := Sum([]int{1, 2, 3}) // answer is 6
+```
+
+Types can also have type parameters. Methods on a generic type use the type's declared parameters:
+
+```go
+type Stack[T any] struct {
+	items []T
+}
+
+func (s *Stack[T]) Push(item T) {
+	s.items = append(s.items, item)
+}
+
+func (s *Stack[T]) Pop() (T, bool) {
+	if len(s.items) == 0 {
+		var zero T
+		return zero, false
+	}
+
+	last := len(s.items) - 1
+	item := s.items[last]
+	s.items = s.items[:last]
+	return item, true
+}
+
+intStack := Stack[int]{}
+intStack.Push(10)
+value, ok := intStack.Pop()
+```
+
+Here `T` is the type parameter, `any` is its constraint, and `int` is a type argument when creating `Stack[int]`. Use generics when one implementation can safely serve several types; interfaces are a better fit when code needs to work with values by their behavior.
+
 ## Functions
 
 ### Basic function
