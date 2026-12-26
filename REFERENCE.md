@@ -469,7 +469,9 @@ PrintSlice([]int{2, 4, 6})       // T is inferred as int
 PrintSlice[string]([]string{"Go"}) // T can also be written explicitly
 ```
 
-You can define your own constraint interface to restrict a type parameter to types with particular underlying types. The `~` operator includes defined types whose underlying type matches:
+### Generic constraints
+
+A constraint limits which types can be used as a type argument and lists the operations available to the generic code. A constraint can define a type set with a union (`|`). The `~` operator includes named types whose underlying type matches the listed type:
 
 ```go
 type Number interface {
@@ -486,6 +488,28 @@ func Sum[T Number](values []T) T {
 
 answer := Sum([]int{1, 2, 3}) // answer is 6
 ```
+
+For example, `Number` allows `int` and `float64`, plus named types based on those underlying types. Since the body adds values, the constraint includes types that support addition. A type outside the set, such as `string`, cannot be passed to `Sum`.
+
+### The `comparable` constraint
+
+The predeclared `comparable` constraint permits types that support equality operators (`==` and `!=`). This is useful when a generic function needs to compare values, such as searching for an item in a slice:
+
+```go
+func Index[T comparable](items []T, target T) int {
+	for index, item := range items {
+		if item == target {
+			return index
+		}
+	}
+	return -1
+}
+
+numberIndex := Index([]int{1, 2, 3, 4}, 3) // 2
+wordIndex := Index([]string{"foo", "bar"}, "bar") // 1
+```
+
+Both the slice elements and search value must have the same type argument `T`, and that type must satisfy `comparable`.
 
 Types can also have type parameters. Methods on a generic type use the type's declared parameters:
 
