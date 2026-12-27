@@ -454,6 +454,38 @@ func init() {
 
 An `init` function cannot be called directly. Use it for package setup that must happen before use, and prefer explicit constructors or setup functions when initialization needs arguments or can fail.
 
+## Goroutines
+
+A goroutine is a function running concurrently with the code that started it. Put `go` before a function call to start it asynchronously. The call returns right away, so `main` may finish before the goroutine does; use synchronization when the program must wait for its work:
+
+```go
+go doWork() // start doWork as a goroutine
+```
+
+### Waiting with `sync.WaitGroup`
+
+A `sync.WaitGroup` lets one goroutine wait until a group of goroutines finishes. Call `Add` before starting each goroutine, call `Done` when its work is complete (often with `defer`), and call `Wait` where the program should pause until the counter returns to zero:
+
+```go
+func worker(id int, wg *sync.WaitGroup) {
+	defer wg.Done()
+	fmt.Printf("Worker %d done\n", id)
+}
+
+func main() {
+	var wg sync.WaitGroup
+	for id := 1; id <= 3; id++ {
+		wg.Add(1)
+		go worker(id, &wg)
+	}
+
+	wg.Wait()
+	fmt.Println("All workers have finished")
+}
+```
+
+Goroutines run concurrently, so their output order is not guaranteed. A `WaitGroup` tracks completion; it does not protect shared data from simultaneous access. Use channels or synchronization such as a mutex when goroutines need to coordinate or safely share mutable state.
+
 ## Generics
 
 Generics let functions and types work with multiple concrete types while keeping compile-time type checking. A type parameter is declared in square brackets. Its constraint states which types can be used; `any` permits any type, and built-in constraints such as `comparable` require support for `==` and `!=`:
