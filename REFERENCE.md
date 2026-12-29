@@ -486,6 +486,104 @@ func main() {
 
 Goroutines run concurrently, so their output order is not guaranteed. A `WaitGroup` tracks completion; it does not protect shared data from simultaneous access. Use channels or synchronization such as a mutex when goroutines need to coordinate or safely share mutable state.
 
+### Protecting shared data with `sync.Mutex`
+
+The example in `15.goroutines/mutex/mutex.go` starts 1,000 goroutines that increment one shared counter. `counter++` reads, changes, and writes the value; concurrent increments without synchronization can race and lose updates. A `sync.Mutex` allows only one goroutine at a time into the protected section:
+
+```go
+var (
+	counter int
+	mu      sync.Mutex // zero value is ready to use
+)
+
+func increment(wg *sync.WaitGroup) {
+	defer wg.Done()
+
+	mu.Lock()
+	counter++ // critical section: access shared data while locked
+	mu.Unlock()
+}
+
+func main() {
+	var wg sync.WaitGroup
+	for i := 0; i < 1000; i++ {
+		wg.Add(1)
+		go increment(&wg)
+	}
+	wg.Wait()
+	fmt.Println("Final Counter:", counter) // 1000
+}
+```
+
+Import `"sync"` for the synchronization types and `"fmt"` for printing. `Lock()` waits until the mutex is available; `Unlock()` releases it. All concurrent accesses to the protected data must follow the same locking rule. Here, reading `counter` after `wg.Wait()` is safe because all workers have finished. The mutex protects updates, while the `WaitGroup` tracks completion.
+
+For a function that should hold the lock until it returns, use `defer` immediately after locking so early returns also release it:
+
+```go
+func incrementCounter() {
+	mu.Lock()
+	defer mu.Unlock()
+	counter++
+}
+```
+
+Do not copy a mutex after it has been used. Use pointer receivers for structs containing a mutex when their methods need to access the same lock.
+
+### Initialize shared configuration with `sync.Once`
+
+The example in `15.goroutines/safe_global_configuration/config.go` creates one configuration on its first use. The type is `sync.Once` (not `sync.once()`); declare a value and call its `Do(func())` method:
+
+```go
+type Config struct {
+	apiKey    string
+	debugMode bool
+}
+
+var (
+	safeConfigInstance *Config
+	safeConfigOnce     sync.Once
+)
+
+func GetSafeConfig() *Config {
+	safeConfigOnce.Do(func() {
+		fmt.Println("Loading safe configuration...")
+		safeConfigInstance = &Config{
+			apiKey:    "ABCDEFG1234567",
+			debugMode: true,
+		}
+	})
+	return safeConfigInstance
+}
+```
+
+Import `"sync"` and `"fmt"` for this example. The zero value of `sync.Once` is ready to use. For the same `Once` value, `Do` executes the supplied function only once, even when multiple goroutines call it concurrently. Other callers wait for initialization to complete before their `Do` calls return, so they can read the initialized configuration. Each call to `GetSafeConfig()` returns a pointer to the same instance. Do not copy a `Once` after it has been used.
+
+### Getter methods and configuration safety
+
+A getter is an ordinary method that returns a field's value. The receiver syntax `(c *Config)` associates the method with a pointer to `Config`:
+
+```go
+func (c *Config) GetAPIKey() string {
+	return c.apiKey
+}
+
+func (c *Config) GetDebugMode() bool {
+	return c.debugMode
+}
+
+func main() {
+	cfg := GetSafeConfig()
+	fmt.Println("API Key:", cfg.GetAPIKey())
+	fmt.Println("Debug Mode:", cfg.GetDebugMode())
+}
+```
+
+The lowercase fields `apiKey` and `debugMode` are unexported: code in other packages cannot access them directly. The uppercase methods are exported. To restrict direct field access from `main`, define `Config` and its initialization in a separate package and use the exported getters from `main`.
+
+Visibility is controlled by package, not by goroutine or struct. In the current example, `Config` and `main` are both in `package main`, so `cfg.apiKey = "new-value"` is allowed. Returning `*Config` shares the instance; getters do not make it immutable.
+
+`sync.Once` protects initialization only. Concurrent reads through these getters are safe if the configuration is never changed after initialization and is obtained through `GetSafeConfig()`. If runtime updates are needed, synchronize both reads and writes, for example with the same `sync.RWMutex` using `RLock`/`RUnlock` in getters and `Lock`/`Unlock` in update methods. Adding a getter alone does not prevent a data race.
+
 ## Generics
 
 Generics let functions and types work with multiple concrete types while keeping compile-time type checking. A type parameter is declared in square brackets. Its constraint states which types can be used; `any` permits any type, and built-in constraints such as `comparable` require support for `==` and `!=`:
