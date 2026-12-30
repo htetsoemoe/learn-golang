@@ -584,6 +584,85 @@ Visibility is controlled by package, not by goroutine or struct. In the current 
 
 `sync.Once` protects initialization only. Concurrent reads through these getters are safe if the configuration is never changed after initialization and is obtained through `GetSafeConfig()`. If runtime updates are needed, synchronize both reads and writes, for example with the same `sync.RWMutex` using `RLock`/`RUnlock` in getters and `Lock`/`Unlock` in update methods. Adding a getter alone does not prevent a data race.
 
+## Channels
+
+A channel lets goroutines communicate by sending and receiving values of one type. The example in `16.channels/basic_channels.go` uses a string channel to send a message from a producer goroutine to `main`. Create a channel with `make(chan Type)`, send with `channel <- value`, and receive with `<-channel`:
+
+```go
+messages := make(chan string) // create an unbuffered string channel
+go producer(messages)        // start the sender concurrently
+
+msg := <-messages // receive a value, waiting until one is sent
+fmt.Println(msg)
+```
+
+### Basic producer and receiver
+
+Pass a channel to a function with a parameter such as `ch chan string`. The producer sends a string, and `main` receives it:
+
+```go
+package main
+
+import (
+	"fmt"
+	"time"
+)
+
+func producer(ch chan string) {
+	fmt.Println("Producer: Sending a message...")
+	time.Sleep(2 * time.Second) // simulate work before sending
+	ch <- "Hello from Producer"
+}
+
+func main() {
+	messages := make(chan string)
+	go producer(messages)
+
+	fmt.Println("Main: Waiting for a message...")
+	msg := <-messages
+	fmt.Println("Main: Received message:", msg)
+}
+```
+
+`make(chan string)` creates an unbuffered channel: a send blocks until a receiver is ready, and a receive blocks until a sender is ready. In this example, `main` waits at `msg := <-messages` while the producer sleeps. The channel coordinates delivery; the sleep only simulates work and is not needed for synchronization. The first two printed messages can appear in either order because the goroutines run concurrently.
+
+The `go` keyword matters here. Calling `producer(messages)` directly would block at its send before `main` could reach the receive, causing a deadlock in this program. Receiving the message confirms delivery, but does not wait for any work the producer might do after sending.
+
+### Channel syntax
+
+```go
+var ch chan string     // nil channel; not ready for communication
+ch = make(chan string) // initialize before use
+
+// These operations need a matching receiver or sender when unbuffered.
+ch <- "Hello"  // send a string
+value := <-ch  // receive and store a string
+<-ch           // receive and discard a string
+```
+
+The send and receive lines above show individual operations, not a sequence to run alone in one goroutine. Sending or receiving on a nil channel blocks forever. A channel created with `make(chan string, 2)` has a buffer for two values: sends block when the buffer is full, and receives block when it is empty while the channel remains open.
+
+### Closing a channel
+
+Use `close(ch)` when the sender needs to signal that no more values will be sent. A receiver can check the second result or use `range` to receive until the channel is closed and drained:
+
+```go
+messages := make(chan string)
+go func() {
+	messages <- "Hello"
+	close(messages) // sender signals completion
+}()
+
+for msg := range messages {
+	fmt.Println(msg)
+}
+
+msg, ok := <-messages // after draining: msg is "", ok is false
+fmt.Println(msg, ok)
+```
+
+A receive returns `ok == false` once a channel is closed and all buffered values have been received. Sending on a closed channel or closing it again causes a panic. The single-message example does not need `close`, because `main` receives exactly once and does not wait for further messages; closing a channel is a completion signal, not a requirement for freeing its memory.
+
 ## Generics
 
 Generics let functions and types work with multiple concrete types while keeping compile-time type checking. A type parameter is declared in square brackets. Its constraint states which types can be used; `any` permits any type, and built-in constraints such as `comparable` require support for `==` and `!=`:
