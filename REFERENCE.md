@@ -663,6 +663,137 @@ fmt.Println(msg, ok)
 
 A receive returns `ok == false` once a channel is closed and all buffered values have been received. Sending on a closed channel or closing it again causes a panic. The single-message example does not need `close`, because `main` receives exactly once and does not wait for further messages; closing a channel is a completion signal, not a requirement for freeing its memory.
 
+### Buffered channels
+
+The example in `16.channels/buffered_channel/buffered_channel.go` uses `make(chan Type, capacity)` to create a channel with space to hold values before they are received:
+
+```go
+ch := make(chan int, 2) // capacity: two integers
+
+ch <- 1 // buffer has room; no receiver needed yet
+ch <- 2 // buffer is now full
+// ch <- 3 // would block here: no concurrent receiver can free space
+
+fmt.Println(<-ch) // 1
+fmt.Println(<-ch) // 2
+```
+
+Import `"fmt"` for printing. A send blocks when the buffer is full, and a receive blocks when the buffer is empty and the channel is still open. Values are received in send order. `cap(ch)` reports the buffer capacity, and `len(ch)` reports the number of values currently buffered; neither reserves space or guarantees that a later operation will not block when other goroutines are using the channel.
+
+Uncommenting the third send in this example causes a deadlock because the same goroutine cannot reach the receives while blocked on the send. A full buffer alone does not cause a panic: another goroutine can receive a value and let the blocked send proceed.
+
+### Receiving with a channel range loop
+
+The example in `16.channels/range_loop/range_loop.go` closes a buffered channel after sending its values, then receives them with `for value := range channel`:
+
+```go
+ch := make(chan int, 5)
+ch <- 1
+ch <- 2
+ch <- 3
+close(ch)
+
+for n := range ch {
+	fmt.Println(n) // prints 1, 2, 3 on separate lines
+}
+```
+
+Import `"fmt"` for printing. Closing the channel preserves the buffered values. The loop receives each remaining value and ends only when the channel is both closed and empty. Unlike ranging over a slice, ranging over a channel supplies only the received value, not an index.
+
+A channel does not need to be closed before starting the loop: a producer can send and then close it concurrently. If an open channel becomes empty, the loop waits for another value; it does not end automatically. In this example, omitting `close(ch)` would make the loop block after receiving `3`, eventually causing a deadlock because no sender remains.
+
+### Selecting between channels
+
+The example in `16.channels/select_channels/select.go` uses `select` to wait for communication on either of two channels. Each case contains a send or receive operation:
+
+```go
+c1 := make(chan string)
+c2 := make(chan string)
+
+go func() {
+	time.Sleep(1 * time.Second)
+	c1 <- "One"
+}()
+
+go func() {
+	time.Sleep(2 * time.Second)
+	c2 <- "Two"
+}()
+
+for i := 0; i < 2; i++ {
+	select {
+	case msg1 := <-c1:
+		fmt.Println("received", msg1)
+	case msg2 := <-c2:
+		fmt.Println("received", msg2)
+	}
+}
+```
+
+Import `"fmt"` and `"time"`. Each execution of `select` chooses one ready case. Without a `default` case, it blocks until at least one operation can proceed; it does not wait for both channels. The loop runs it twice to receive two messages. The delays normally make `"One"` arrive first, but if multiple cases are ready, Go chooses one using a uniform pseudo-random selection, not source order.
+
+An optional `default` case makes a select proceed immediately when no communication case is ready:
+
+```go
+select {
+case msg := <-c1:
+	fmt.Println(msg)
+default:
+	fmt.Println("No message ready")
+}
+```
+
+A send case uses syntax such as `case c1 <- "Hello":`. A nil channel's case cannot proceed. A receive from a closed, drained channel is always ready and returns its element type's zero value; use `value, ok := <-ch` to detect closure when needed. Repeatedly running a select with `default` in a tight loop can consume CPU while waiting.
+
+### Send-only and receive-only channels
+
+The example in `16.channels/send_receive_only/send_receive.go` limits the operations a function can perform through its channel parameter:
+
+```go
+func send(ch chan<- string) { // send-only
+	ch <- "String data from send only message channel"
+}
+
+func receive(ch <-chan string) { // receive-only
+	msg := <-ch
+	fmt.Println(msg)
+}
+
+func main() {
+	ch := make(chan string) // bidirectional
+	go send(ch)
+	receive(ch)
+}
+```
+
+Import `"fmt"`. `chan T` permits sending and receiving, `chan<- T` permits sending, and `<-chan T` permits receiving. Go checks these restrictions at compile time: receiving from a send-only parameter or sending to a receive-only parameter is an error. A send-only channel can also be closed; a receive-only channel cannot.
+
+A bidirectional channel can be passed to either directional parameter. This restricts access through that parameter without creating a new channel: the sender and receiver still communicate through the same channel. The unbuffered example starts `send` as a goroutine so its send and the receive can meet.
+
+### Channel timeouts with `time.After`
+
+The example in `16.channels/timeout_channel/timeout.go` uses `select` to wait for either a result or a timer. `time.After(duration)` returns a channel that receives a time value after the duration elapses:
+
+```go
+ch := make(chan string)
+
+go func() {
+	time.Sleep(2 * time.Second)
+	ch <- "result"
+}()
+
+select {
+case res := <-ch:
+	fmt.Println(res)
+case <-time.After(1 * time.Second):
+	fmt.Println("Timeout: operation took too long")
+}
+```
+
+Import `"fmt"` and `"time"`. In this example, the timeout normally fires before the producer is ready, so the timeout message is printed and `main` returns. If both cases are ready when selected, either can be chosen.
+
+A timeout stops the receiver from waiting; it does not cancel the producer or close the result channel. In a longer-running program, this producer would eventually block on its unbuffered send with no receiver left. For a producer that sends exactly one result, a buffer of one (`make(chan string, 1)`) lets it send and finish even after the receiver times out. To stop the work itself, use cooperative cancellation, such as a `context.Context` that the worker checks.
+
 ## Generics
 
 Generics let functions and types work with multiple concrete types while keeping compile-time type checking. A type parameter is declared in square brackets. Its constraint states which types can be used; `any` permits any type, and built-in constraints such as `comparable` require support for `==` and `!=`:
